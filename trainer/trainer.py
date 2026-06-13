@@ -429,7 +429,7 @@ class Trainer(object):
         if epoch >= 3:
             times_per_epoch = 1
         else:
-            times_per_epoch = 100  # 前3轮每轮测试10次
+            times_per_epoch = 50  # 前3轮每轮测试10次
 
 
         test_step = len(train_data_loader) // times_per_epoch
