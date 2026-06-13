@@ -166,7 +166,15 @@ class RecAttnClip(nn.Module):
                 param.requires_grad = False
 
 
-    def forward(self, data_dict, clip_features, gate_map,inference=False, normalize=False):
+    def _post_process_query_tokens(self, query_tokens, normalize=False):
+        query_tokens = self.ln_post(query_tokens)
+        if self.proj is not None:
+            query_tokens = query_tokens @ self.proj
+        if normalize:
+            query_tokens = F.normalize(query_tokens, dim=-1)
+        return query_tokens
+
+    def forward(self, data_dict, clip_features, gate_map, inference=False, normalize=False, return_query_layers=False):
         cls_token = clip_features[f'layer_{self.first_layer}_cls'].unsqueeze(1).permute(1, 0, 2).clone()  # ND->N1D->1ND
         vision_tokens = clip_features[self.first_layer].permute(1, 0, 2).clone()  # NLD->LND
         clss_token = cls_token.repeat(self.clss_nums, 1, 1)  # 1ND -> clss_nums, N,D
@@ -186,9 +194,12 @@ class RecAttnClip(nn.Module):
 
         loss_l2 = vision_tokens.new_tensor(0.0)
         loss_l3 = vision_tokens.new_tensor(0.0)
+        query_layers = []
         for i, blocks in enumerate(self.resblocks.children()):
 
             x = blocks(x, attn_biases[i])
+            if return_query_layers:
+                query_layers.append(x[:self.clss_nums, ...].permute(1, 0, 2))
             if i == 6:
                 intra_x, loss_l2_tmp, loss_l3_tmp = self.clip_intra_blocks[self.intra_map[i]](x, data_dict, clip_L, inference)
                 loss_l2 = loss_l2 + loss_l2_tmp
@@ -197,10 +208,11 @@ class RecAttnClip(nn.Module):
 
         x = x.permute(1, 0, 2)  # LND -> NLD
         clss_token = x[:, :self.clss_nums, :]
-        clss_token = self.ln_post(clss_token)
-        if self.proj is not None:
-            clss_token = clss_token @ self.proj
-        if normalize:
-            clss_token = F.normalize(clss_token, dim=-1)
+        clss_token = self._post_process_query_tokens(clss_token, normalize)
+
+        if return_query_layers:
+            query_layers = torch.stack(query_layers, dim=1)
+            query_layers = self._post_process_query_tokens(query_layers, normalize)
+            return clss_token, query_layers, loss_l2, loss_l3
 
         return clss_token, loss_l2, loss_l3

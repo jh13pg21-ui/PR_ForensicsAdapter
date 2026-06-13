@@ -153,6 +153,110 @@ class PostClipProcess(nn.Module):
         return x
 
 
+class QueryMoLDProcess(nn.Module):
+    """
+    B L Q D -> B 2
+    """
+
+    def __init__(self, num_layers, num_quires, embed_dim, head_num, region_dim=8, hidden_dim=None):
+        super().__init__()
+        self.num_layers = num_layers
+        self.num_quires = num_quires
+        self.embed_dim = embed_dim
+        self.head_num = head_num
+        self.region_dim = region_dim
+        hidden_dim = hidden_dim or embed_dim // 2
+
+        mid_q = max(num_quires // 2, 1)
+        low_q = max(num_quires // 4, 1)
+        self.query_pool = nn.Sequential(
+            nn.Conv1d(in_channels=num_quires, out_channels=mid_q, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm1d(mid_q),
+            nn.ReLU(),
+            nn.Conv1d(in_channels=mid_q, out_channels=low_q, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm1d(low_q),
+            nn.ReLU(),
+            nn.Conv1d(in_channels=low_q, out_channels=1, kernel_size=3, stride=1, padding=1),
+        )
+
+        self.layer_evidence = nn.Sequential(
+            nn.Linear(in_features=embed_dim, out_features=hidden_dim),
+            nn.GELU(),
+            nn.Linear(in_features=hidden_dim, out_features=2),
+        )
+
+        adapter_summary_dim = head_num * 3 + region_dim
+        self.layer_gate = nn.Sequential(
+            nn.Linear(in_features=embed_dim + adapter_summary_dim, out_features=hidden_dim),
+            nn.GELU(),
+            nn.Linear(in_features=hidden_dim, out_features=num_layers),
+        )
+
+    def _fit_dim(self, x, target_dim):
+        if x.shape[1] == target_dim:
+            return x
+        if x.shape[1] > target_dim:
+            return x[:, :target_dim]
+        pad = x.new_zeros(x.shape[0], target_dim - x.shape[1])
+        return torch.cat([x, pad], dim=1)
+
+    def _build_adapter_summary(self, gate_map, final_mask_weights, region_weights, batch_size, device, dtype):
+        if final_mask_weights is None:
+            final_mask_weights = torch.zeros(batch_size, self.head_num, device=device, dtype=dtype)
+        else:
+            final_mask_weights = final_mask_weights.to(device=device, dtype=dtype)
+            final_mask_weights = self._fit_dim(final_mask_weights, self.head_num)
+
+        if gate_map is None:
+            gate_mean = torch.zeros(batch_size, self.head_num, device=device, dtype=dtype)
+            gate_max = torch.zeros(batch_size, self.head_num, device=device, dtype=dtype)
+        else:
+            gate_flat = gate_map.to(device=device, dtype=dtype).reshape(batch_size, gate_map.shape[1], -1)
+            gate_mean = self._fit_dim(gate_flat.mean(dim=-1), self.head_num)
+            gate_max = self._fit_dim(gate_flat.max(dim=-1).values, self.head_num)
+
+        if region_weights is None:
+            region_weights = torch.zeros(batch_size, self.region_dim, device=device, dtype=dtype)
+        else:
+            region_weights = region_weights.to(device=device, dtype=dtype)
+            region_weights = self._fit_dim(region_weights, self.region_dim)
+
+        return torch.cat([final_mask_weights, gate_mean, gate_max, region_weights], dim=1)
+
+    def forward(self, query_layers, gate_map=None, final_mask_weights=None, region_weights=None):
+        batch_size, layer_num, query_num, embed_dim = query_layers.shape
+        if layer_num != self.num_layers:
+            raise ValueError(f"Expected {self.num_layers} layers, got {layer_num}.")
+        if query_num != self.num_quires:
+            raise ValueError(f"Expected {self.num_quires} query tokens, got {query_num}.")
+        if embed_dim != self.embed_dim:
+            raise ValueError(f"Expected embed dim {self.embed_dim}, got {embed_dim}.")
+
+        query_layers = query_layers.float()
+        pooled = query_layers.reshape(batch_size * layer_num, query_num, embed_dim)
+        pooled = self.query_pool(pooled).squeeze(1)
+        layer_features = pooled.reshape(batch_size, layer_num, embed_dim)
+
+        layer_logits = self.layer_evidence(layer_features)
+        adapter_summary = self._build_adapter_summary(
+            gate_map=gate_map,
+            final_mask_weights=final_mask_weights,
+            region_weights=region_weights,
+            batch_size=batch_size,
+            device=query_layers.device,
+            dtype=query_layers.dtype,
+        )
+        gate_context = torch.cat([layer_features[:, -1, :], adapter_summary], dim=1)
+        layer_weights = F.softmax(self.layer_gate(gate_context), dim=1)
+        logits = torch.sum(layer_logits * layer_weights.unsqueeze(-1), dim=1)
+
+        return {
+            'logits': logits,
+            'layer_logits': layer_logits,
+            'layer_weights': layer_weights,
+        }
+
+
 
 class VT_LN(nn.LayerNorm):
     def forward(self, x: torch.Tensor):

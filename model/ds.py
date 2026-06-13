@@ -6,7 +6,7 @@ from model.clip.clip import load
 import torch
 from model.adapters.adapter import Adapter
 from .attn import RecAttnClip
-from .layer import PostClipProcess
+from .layer import QueryMoLDProcess
 import torch.nn.functional as F
 from trainer.metrics.base_metrics_class import calculate_metrics_for_train
 
@@ -38,7 +38,15 @@ class DS(nn.Module):
         self.adapter = Adapter(vit_name=adapter_vit_name, num_quires=num_quires, fusion_map=fusion_map, mlp_dim=mlp_dim,
                                mlp_out_dim=mlp_out_dim, head_num=head_num, device=self.device)
         self.rec_attn_clip = RecAttnClip(self.clip_model.visual, num_quires, device=self.device, attn_bias_scope=attn_bias_scope)  # CLIP 主干保持冻结，仅保留互动作业
-        self.clip_post_process = PostClipProcess(num_quires=num_quires, embed_dim=768)
+        clip_num_layers = len(list(self.clip_model.visual.transformer.resblocks.children()))
+        clip_embed_dim = self.clip_model.visual.output_dim
+        self.query_mold_process = QueryMoLDProcess(
+            num_layers=clip_num_layers,
+            num_quires=num_quires,
+            embed_dim=clip_embed_dim,
+            head_num=head_num,
+            region_dim=8,
+        )
 
         self.prob, self.label = [], []
         self.correct, self.total = 0, 0
@@ -171,8 +179,8 @@ class DS(nn.Module):
         region_weights = adapter_outputs.get('region_weights')
         final_mask_weights = adapter_outputs.get('final_mask_weights')
 
-        clip_output, loss_l2_clip, loss_l3_clip = self.rec_attn_clip(
-            data_dict, clip_features, gate_map, inference, normalize=True
+        clip_output, query_layers, loss_l2_clip, loss_l3_clip = self.rec_attn_clip(
+            data_dict, clip_features, gate_map, inference, normalize=True, return_query_layers=True
         )
         if not torch.is_tensor(loss_l2_clip):
             loss_l2_clip = torch.tensor(float(loss_l2_clip), device=clip_output.device)
@@ -181,7 +189,13 @@ class DS(nn.Module):
 
         loss_div = self.compute_mask_diversity_loss(mask_weights_history)
 
-        clip_cls_output = self.clip_post_process(clip_output.float()).squeeze()   # N2
+        query_mold_outputs = self.query_mold_process(
+            query_layers=query_layers,
+            gate_map=gate_map,
+            final_mask_weights=final_mask_weights,
+            region_weights=region_weights,
+        )
+        clip_cls_output = query_mold_outputs['logits']   # N2
 
         outputs = {
             'clip_cls_output': clip_cls_output,  # N 2
@@ -206,6 +220,9 @@ class DS(nn.Module):
             'region_logits': region_logits,
             'region_weights': region_weights,
             'final_mask_weights': final_mask_weights,
+            'query_mold_layer_logits': query_mold_outputs['layer_logits'],
+            'query_mold_layer_weights': query_mold_outputs['layer_weights'],
+            'query_layers': query_layers.detach() if inference else None,
             'loss_attn': loss_attn,
             'attn_prob_vis': attn_prob_vis,
         }
