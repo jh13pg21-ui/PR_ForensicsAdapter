@@ -1,0 +1,210 @@
+# log dir 
+log_dir: /data/zbp04/LSC_data/Final/ForensicsAdapter/logs/train
+#log_dir: /data/cuixinjie/DsClip_V2/log
+lmdb: False
+mode: train
+dry_run: false
+model_name: 'ds'
+inter: 'none'
+task_target: " "
+save_avg: True
+#queue_size: 2048
+#random_k: 256
+loss_rate: "10 * loss1 + 8 * loss_l2 + 6 * loss_l3 + 6 * loss_diversity"
+vit_name: 'lamm_vit_base'
+train_set: 'ori'
+num_quires: 128
+fusion_map: {1: 1, 2: 8, 3: 15}
+clip_model_name: "ViT-L/14"
+#clip_model_name: "ViT-B/16"
+
+#clip_model_name: "data/cuixinjie/ViT-L-14.pt"
+
+device: 'cuda:0'
+mlp_dim: 256
+mlp_out_dim: 128
+head_num: 16  # match CLIP-L/14 heads
+diversity_loss_weight: 8
+cls_loss_weight: 30
+l2_loss_weight: 10
+l3_loss_weight: 5
+gate_vis_limit: 40
+head_vis_limit: 40 
+attn_loss_weight: 1.0
+attn_bce_pos_weight: 3.0
+attn_pos_penalty: 0.5
+attn_neg_penalty: 0.5
+loss_ablation_mode: 4  # 1: cls only; 2: div+attn; 3: cls+div; 4: cls+attn; 5: cls+div+attn (默认)
+gba_scope: all         # all | front8 | mid8 | back8
+attn_bias_scope: all    # all | front8 | mid8 | back8
+# dataset
+all_dataset: [FaceForensics++, FF-F2F, FF-DF, FF-FS, FF-NT, FaceShifter, DeepFakeDetection, Celeb-DF-v1, Celeb-DF-v2, DFDCP, DFDC, DeeperForensics-1.0, UADFV]
+train_dataset: [FaceForensics++]
+#test_dataset: [FaceForensics++]
+test_dataset: [FaceForensics++]
+
+#test_dataset: [FaceForensics++]
+
+
+#test_dataset: [FF-F2F]
+
+#dataset_json_folder: '/media/ouc/old_volume/DS_CLIP_V2/dataset/dataset_json'
+dataset_json_folder: '/data/zbp04/LSC_data/Final/ForensicsAdapter/dataset_json'
+
+compression: c23  # compression-level for videos
+train_batchSize: 12   # training batch size
+test_batchSize: 12   # test batch size
+workers: 8   # number of data loading workers
+frame_num: {'train': 32, 'test': 32}   # number of frames to use per video in training and testing
+resolution: 256   # resolution of output image to network
+with_mask: true   # whether to include mask information in the input
+with_xray: false
+with_patch_labels: true
+with_landmark: false   # whether to include facial landmark information in the input
+with_region_mask: true
+with_combined_mask: true
+combined_mask_root: /data/zbp04/LSC_data/Final/ForensicsAdapter/dataset/region_masks_gt
+combined_mask_size: 16
+region_mask_root: /data/zbp04/LSC_data/Final/ForensicsAdapter/dataset/regionMasks
+region_mask_channels: 8
+region_mask_size: 16
+region_vis_dir: /data/zbp04/LSC_data/Final/ForensicsAdapter/previews
+# region_vis_limit: 40   #（已有字段，决定每个数据集/模式最多保存多少张）
+region_vis_limit: 50
+enable_gate_vis: false  #原图 + 门控热图 + head/区域拼图
+enable_head_vis: false  #16 个注意力头（或组合后对应的八个语义区域）的响应单独叠加成彩色小图，并附带权重标签
+enable_region_vis: false #数据集中自带的 8 通道 region_mask 叠加效果
+enable_train_iter_vis: false #原图 / 注意力热图 / GT 的三图并排
+train_iter_vis_limit: 50
+train_iter_vis_dir: null
+train_gate_skip_ratio: 0.04  # 前 4% 训练样本不保存门控拼图
+# label settings
+label_dict:
+  # DFD
+  DFD_fake: 1
+  DFD_real: 0
+  # FF++ + FaceShifter(FF-real+FF-FH)
+  FF-SH: 1
+  FF-F2F: 1
+  FF-DF: 1
+  FF-FS: 1
+  FF-NT: 1
+  FF-FH: 1
+  FF-real: 0
+  # CelebDF
+  CelebDFv1_real: 0
+  CelebDFv1_fake: 1
+  CelebDFv2_real: 0
+  CelebDFv2_fake: 1
+  # DFDCP
+  DFDCP_Real: 0
+  DFDCP_FakeA: 1
+  DFDCP_FakeB: 1
+  # DFDC
+  DFDC_Fake: 1
+  DFDC_Real: 0
+  # DeeperForensics-1.0
+  DF_fake: 1
+  DF_real: 0
+  # UADFV
+  UADFV_Fake: 1
+  UADFV_Real: 0
+ #DF40
+  # face swap
+  #faceswap
+  faceswap_Real: 0
+  faceswap_Fake: 1
+  #fsgan
+  fsgan_Real: 0
+  fsgan_Fake: 1
+  #deepfacelab
+  deepfacelab_Real: 0
+  deepfacelab_Fake: 1
+
+
+  # full face synthesis  
+  #DiT
+  DiT_Real: 0
+  DiT_Fake: 1
+  #RDDM
+  rddm_Real: 0
+  rddm_Fake: 1
+  #SiT
+  SiT_Real: 0
+  SiT_Fake: 1
+  #VQGAN
+  VQGAN_Real: 0
+  VQGAN_Fake: 1
+  #StyleGAN2
+  StyleGAN2_Real: 0
+  StyleGAN2_Fake: 1
+  #StyleGAN3
+  StyleGAN3_Real: 0
+  StyleGAN3_Fake: 1
+  #StyleGANXL
+  StyleGANXL_Real: 0
+  StyleGANXL_Fake: 1
+  #sd2.1
+  sd2.1_Real: 0
+  sd2.1_Fake: 1
+
+
+# data augmentation
+use_data_augmentation: false  # Add this flag to enable/disable data augmentation
+data_aug:
+  flip_prob: 0.5
+  rotate_prob: 0.5
+  rotate_limit: [-10, 10]
+  blur_prob: 0.5
+  blur_limit: [3, 7]
+  brightness_prob: 0.5
+  brightness_limit: [-0.1, 0.1]
+  contrast_limit: [-0.1, 0.1]
+  quality_lower: 40
+  quality_upper: 100
+
+# mean and std for normalization
+mean: [0.48145466, 0.4578275, 0.40821073]
+std: [0.26862954, 0.26130258, 0.27577711]
+
+# optimizer config
+optimizer:
+  # choose between 'adam' and 'sgd'
+  type: adam
+  adam:
+    lr: 0.0002  # learning rate
+    beta1: 0.9  # beta1 for Adam optimizer
+    beta2: 0.999 # beta2 for Adam optimizer
+    eps: 0.00000001  # epsilon for Adam optimizer
+    weight_decay: 0.0005  # weight decay for regularization
+    amsgrad: false
+  sgd:
+    lr: 0.0002  # learning rate
+    momentum: 0.9  # momentum for SGD optimizer
+    weight_decay: 0.0005  # weight decay for regularization
+
+# training config
+lr_scheduler: null   # learning rate scheduler
+nEpochs: 60   # number of epochs to train for
+start_epoch: 0    # manual epoch number (useful for restarts)
+save_epoch: 2   # interval epochs for saving models
+rec_iter: 100   # interval iterations for recording
+
+# early stopping config
+early_stop:
+  enabled: false   # whether to enable early stopping
+  patience: 5     # number of epochs to wait before stopping
+  min_delta: 0.001  # minimum change to qualify as an improvement
+#logdir: /media/ouc/old_volume/DS_CLIP_V2/log  # folder to output images and logs
+
+manualSeed: 1020   # manual seed for random number generation
+save_ckpt: true   # whether to save checkpoiccnt
+save_feat: false
+
+# metric
+metric_scoring: auc   # metric for evaluation (auc, acc, eer, ap)
+
+# cuda
+ngpu: 1   # number of GPUs to use
+cuda: true   # whether to use CUDA acceleration
+cudnn: true   # whether to use CuDNN for convolution operations

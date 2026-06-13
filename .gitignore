@@ -1,0 +1,50 @@
+# Python 缓存
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 日志和实验输出
+logs/
+runs/
+wandb/
+outputs/
+results/
+checkpoints/
+ckpts/
+save/
+saved/
+experiments/
+
+# 模型权重
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+
+# 本地编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 数据集大目录：忽略目录，但保留 dataset 里的 .py 代码
+dataset/Celeb-DF-v1/
+dataset/Celeb-DF-v2/
+dataset/deepfakes_detection_datasets/
+dataset/DF40/
+dataset/DF40old/
+dataset/DFDC/
+dataset/DFDCP/
+dataset/FaceForensics++/
+dataset/FaceForensics++_fake_mask/
+dataset/hasUnder_regionMasks/
+dataset/region_masks/
+dataset/region_masks_gt/
+dataset/regionMasks/
+dataset/regionMasks_old_16*16/
+dataset/SeqDeepfake/
+dataset/SeqDeepfake_Hair/
+dataset/UADEV/
+
